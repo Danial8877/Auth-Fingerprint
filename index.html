@@ -1,0 +1,209 @@
+<!doctype html>
+<html dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>احراز هویت با اثر انگشت</title>
+    <style>
+      body {
+        font-family: Tahoma;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        margin: 0;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+      }
+
+      .card {
+        background: white;
+        padding: 30px;
+        border-radius: 20px;
+        text-align: center;
+        width: 300px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      }
+
+      button {
+        padding: 10px 20px;
+        margin: 5px;
+        border: none;
+        border-radius: 50px;
+        cursor: pointer;
+        color: white;
+        font-weight: bold;
+        font-size: 16px;
+      }
+
+      .btn-register {
+        background: #28a745;
+      }
+
+      .btn-login {
+        background: #667eea;
+      }
+
+      #status {
+        margin-top: 15px;
+        padding: 10px;
+        border-radius: 10px;
+        font-size: 13px;
+      }
+
+      .success {
+        background: #d4edda;
+        color: #155724;
+      }
+
+      .error {
+        background: #f8d7da;
+        color: #721c24;
+      }
+
+      .info {
+        background: #d1ecf1;
+        color: #0c5460;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="card">
+      <div style="font-size: 60px">👆</div>
+      <h3>احراز هویت با اثر انگشت</h3>
+
+      <button class="btn-register" onclick="register()">
+        📝 ثبت اثر انگشت
+      </button>
+      <button class="btn-login" onclick="login()">🔓 ورود با اثر انگشت</button>
+
+      <div id="status"></div>
+    </div>
+
+    <script>
+      // دریافت المان نمایش وضعیت
+      const statusDiv = document.getElementById("status");
+
+      // تابع نمایش پیام
+      function showMessage(message, type) {
+        statusDiv.innerHTML = message;
+        statusDiv.className = type;
+      }
+
+      async function register() {
+        if (!window.PublicKeyCredential) {
+          showMessage("❌ مرورگر شما پشتیبانی نمی‌کند", "error");
+          return;
+        }
+
+        try {
+          // ساخت چالش تصادفی برای امنیت
+          const challenge = new Uint8Array(32);
+          crypto.getRandomValues(challenge);
+
+          // تنظیمات ثبت اثر انگشت
+          const options = {
+            challenge: challenge,
+            rp: {
+              name: "سایت من",
+              id: location.hostname || "localhost",
+            },
+            user: {
+              id: new Uint8Array([1, 2, 3, 4]),
+              name: "user_" + Date.now(),
+              displayName: "کاربر عزیز",
+            },
+            pubKeyCredParams: [
+              {
+                type: "public-key",
+                alg: -7,
+              }, // الگوریتم ES256
+            ],
+            authenticatorSelection: {
+              userVerification: "required", // حتماً اثر انگشت گرفته شود
+            },
+          };
+
+          // نمایش پیام و درخواست از کاربر
+          showMessage("👆 لطفاً انگشت خود را روی حسگر قرار دهید", "info");
+          const credential = await navigator.credentials.create({
+            publicKey: options,
+          });
+
+          // ذخیره کردن شناسه اثر انگشت در مرورگر
+          const credentialId = btoa(
+            String.fromCharCode(...new Uint8Array(credential.rawId)),
+          );
+          document.cookie = `fingerprint_id=${encodeURIComponent(credentialId)}; max-age=15; Path=/; Secure; SameSite=Strict; ${location.protocol === "http:" ? "" : "HttpOnly"}`;
+
+          showMessage("✅ اثر انگشت با موفقیت ثبت شد!", "success");
+        } catch (error) {
+          showMessage("❌ خطا: " + error.message, "error");
+        }
+      }
+
+      // تابع ورود با اثر انگشت
+      async function login() {
+        // بررسی وجود اثر انگشت ثبت شده
+        function getCookie(name) {
+          const cookies = document.cookie.split("; ");
+          for (let cookie of cookies) {
+            const [cookieName, cookieValue] = cookie.split("=");
+            if (cookieName === name) {
+              return decodeURIComponent(cookieValue);
+            }
+          }
+          return null;
+        }
+
+        const savedId = getCookie("fingerprint_id");
+        if (!savedId) {
+          showMessage("⚠️ لطفاً ابتدا اثر انگشت خود را ثبت کنید", "info");
+          return;
+        }
+
+        try {
+          // ساخت چالش جدید برای ورود
+          const challenge = new Uint8Array(32);
+          crypto.getRandomValues(challenge);
+
+          // تنظیمات درخواست احراز هویت
+          const options = {
+            challenge: challenge,
+            allowCredentials: [
+              {
+                id: Uint8Array.from(atob(savedId), (char) =>
+                  char.charCodeAt(0),
+                ),
+                type: "public-key",
+              },
+            ],
+            userVerification: "required",
+          };
+
+          // درخواست از کاربر برای اثر انگشت
+          showMessage("👆 انگشت خود را روی حسگر قرار دهید...", "info");
+          await navigator.credentials.get({
+            publicKey: options,
+          });
+
+          showMessage("✅ خوش آمدید! احراز هویت موفق بود", "success");
+        } catch (error) {
+          if (error.name === "NotAllowedError") {
+            showMessage("❌ عملیات لغو شد یا انگشت اشتباه بود", "error");
+          } else {
+            showMessage("❌ خطا: " + error.message, "error");
+          }
+        }
+      }
+
+      // بررسی اولیه پشتیبانی مرورگر
+      if (!window.PublicKeyCredential) {
+        showMessage(
+          "⚠️ مرورگر شما پشتیبانی نمی‌کند (نیاز به HTTPS و کروم/اج/سافاری جدید)",
+          "info",
+        );
+      }
+    </script>
+  </body>
+</html>
